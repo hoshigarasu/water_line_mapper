@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>水線マッパー — 1/25000 範囲選択</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      display: flex; flex-direction: row; height: 100vh;
+      background: #0f1623; color: #eee; overflow: hidden;
+    }
+    #panel {
+      width: 210px; flex-shrink: 0;
+      background: #111928; border-right: 1px solid #1e2d42;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    #panel-title {
+      padding: 10px 12px 8px;
+      font-size: 13px; font-weight: 700; color: #7ec8e3;
+      border-bottom: 1px solid #1e2d42; flex-shrink: 0;
+    }
+    #panel-title small {
+      display: block; font-size: 10px; font-weight: 400;
+      color: #3d5570; margin-top: 1px;
+    }
+    .sec-label {
+      font-size: 9px; font-weight: 700; letter-spacing: 0.1em;
+      color: #2d4a63; text-transform: uppercase;
+      padding: 8px 12px 4px; flex-shrink: 0;
+    }
+    .sec-divider { height: 1px; background: #1a2536; margin: 4px 0; flex-shrink: 0; }
+    #search-section { padding: 0 10px 6px; flex-shrink: 0; }
+    #search-row { display: flex; }
+    #search-input {
+      flex: 1; padding: 5px 8px; font-size: 12px;
+      border: 1px solid #1e3050; border-right: none;
+      border-radius: 3px 0 0 3px;
+      background: #0c1420; color: #dde6ee; outline: none; min-width: 0;
+    }
+    #search-input::placeholder { color: #2d4460; }
+    #search-input:focus { border-color: #2d6a9f; }
+    #search-btn {
+      padding: 5px 8px; background: #1a3d5c; color: #7ec8e3;
+      border: 1px solid #1e3050; border-left: none;
+      border-radius: 0 3px 3px 0; font-size: 12px;
+      cursor: pointer; flex-shrink: 0; transition: background 0.1s;
+    }
+    #search-btn:hover { background: #2d6a9f; color: #fff; }
+    #search-results {
+      background: #0d1828; border: 1px solid #2d6a9f; border-top: none;
+      border-radius: 0 0 4px 4px; max-height: 180px; overflow-y: auto;
+      display: none; box-shadow: 4px 6px 20px rgba(0,0,0,0.7);
+    }
+    .sri {
+      padding: 5px 9px; font-size: 11px; color: #b0c4d4;
+      cursor: pointer; border-bottom: 1px solid #141e2e; line-height: 1.4;
+    }
+    .sri:last-child { border-bottom: none; }
+    .sri:hover { background: #1a4f7a; color: #fff; }
+    .sri .pname   { font-weight: 700; color: #7ec8e3; }
+    .sri .pdetail { color: #3d5570; font-size: 10px; }
+    #search-msg   { padding: 7px 9px; font-size: 11px; color: #3d5570; }
+    #layer-section { padding: 0 10px 6px; flex-shrink: 0; }
+    #layer-switcher { display: flex; flex-direction: column; gap: 3px; }
+    .layer-btn {
+      width: 100%; padding: 5px 9px;
+      font-size: 11px; font-weight: 600; text-align: left;
+      border: 1px solid #1a2a3e; border-radius: 3px;
+      background: transparent; color: #4a6278;
+      cursor: pointer; transition: all 0.1s;
+    }
+    .layer-btn:hover  { border-color: #2d6a9f55; color: #7ec8e3; background: #0d1e30; }
+    .layer-btn.active { background: #0f2a44; border-color: #2d6a9f; color: #7ec8e3; }
+    #frame-section { padding: 0 10px 6px; flex-shrink: 0; }
+    .paper-row { display: flex; gap: 3px; }
+    .paper-btn {
+      flex: 1; padding: 5px 2px; font-size: 10px; font-weight: 700;
+      border: 1px solid #1a2a3e; border-radius: 3px;
+      background: transparent; color: #4a6278; cursor: pointer;
+      transition: all 0.1s; text-align: center; line-height: 1.3;
+    }
+    .paper-btn:hover  { border-color: #ff6b3555; color: #ff9966; }
+    .paper-btn.active { background: #2a1000; border-color: #ff6b35; color: #ff9966; }
+    #action-section { padding: 0 10px 6px; flex-shrink: 0; }
+    .btn {
+      width: 100%; padding: 6px 10px; margin-bottom: 3px;
+      border: none; border-radius: 3px;
+      font-size: 11px; font-weight: 700;
+      cursor: pointer; transition: all 0.1s; text-align: left;
+    }
+    .btn:last-child { margin-bottom: 0; }
+    .btn-frame   { background: #2a1500; color: #ff9966; border: 1px solid #5a3010; }
+    .btn-frame:hover { background: #4a2500; color: #ffb88a; }
+    .btn-primary { background: #0e2840; color: #6ab4d8; border: 1px solid #1a3d5c; }
+    .btn-primary:hover { background: #1a4f7a; color: #aad8f0; }
+    .btn-success { background: #0e2a1a; color: #5ac880; border: 1px solid #163d24; }
+    .btn-success:hover { background: #1c5c30; color: #8ae8a8; }
+    .btn-disabled {
+      background: #0c1520 !important; color: #1e2e3e !important;
+      border-color: #131e2a !important; cursor: not-allowed; pointer-events: none;
+    }
+    #btn-use { display: none; }
+    #frame-info { display: none; padding: 0 10px 6px; flex-shrink: 0; }
+    #frame-info-inner {
+      font-size: 10px; color: #7ec8e3; line-height: 1.8;
+      background: #0a1828; border: 1px solid #1a3050;
+      border-radius: 3px; padding: 5px 8px;
+    }
+    #frame-info-inner .hi  { color: #ff9966; font-weight: 700; }
+    #frame-info-inner .dim { color: #3d5570; font-size: 9px; }
+    #status-section { padding: 4px 12px 6px; flex-shrink: 0; min-height: 20px; }
+    #status { font-size: 11px; line-height: 1.4; }
+    #status.ok      { color: #2ecc71; }
+    #status.err     { color: #e74c3c; }
+    #status.working { color: #f39c12; }
+    #progress-bar-wrap {
+      display: none; height: 3px; background: #0c1520;
+      flex-shrink: 0; margin: 0 10px;
+    }
+    #progress-bar {
+      height: 100%; background: linear-gradient(90deg, #2d6a9f, #7ec8e3);
+      width: 0%; transition: width 0.3s;
+    }
+    #attr-section { padding: 0 12px 10px; margin-top: auto; flex-shrink: 0; }
+    #attr-note { font-size: 9px; color: #1e3045; line-height: 1.5; }
+    #attr-note a { color: #1e3045; text-decoration: none; }
+    #attr-note a:hover { color: #7ec8e3; }
+    #map { flex: 1; position: relative; min-width: 0; }
+    #zoom-badge {
+      position: absolute; bottom: 28px; right: 8px;
+      background: rgba(10,16,28,0.85); color: #7ec8e3;
+      font-size: 11px; font-weight: 700;
+      padding: 3px 9px; border-radius: 4px;
+      z-index: 1000; pointer-events: none;
+      border: 1px solid #2d6a9f28;
+    }
+    #frame-badge {
+      position: absolute; top: 10px; right: 8px;
+      background: rgba(255,107,53,0.90); color: #fff;
+      font-size: 10px; font-weight: 700;
+      padding: 3px 10px; border-radius: 4px;
+      z-index: 1000; pointer-events: none;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<div id="panel">
+  <div id="panel-title">
+    💧 水線マッパー
+    <small>1/25,000 縮尺 地形図出力</small>
+  </div>
+
+  <div class="sec-label">場所を検索</div>
+  <div id="search-section">
+    <div id="search-row">
+      <input id="search-input" type="text" placeholder="地名を入力..." autocomplete="off"/>
+      <button id="search-btn" onclick="doSearch()">&#x21b5;</button>
+    </div>
+    <div id="search-results"></div>
+  </div>
+
+  <div class="sec-divider"></div>
+  <div class="sec-label">地図レイヤー</div>
+  <div id="layer-section">
+    <div id="layer-switcher">
+      <button class="layer-btn active" data-key="gsi_std"    onclick="switchLayer(this)">🗾 地理院標準</button>
+      <button class="layer-btn"        data-key="gsi_pale"   onclick="switchLayer(this)">📋 地理院淡色</button>
+      <button class="layer-btn"        data-key="satellite"  onclick="switchLayer(this)">🛰 衛星写真</button>
+      <button class="layer-btn"        data-key="gsi_relief" onclick="switchLayer(this)">🏔 陰影起伏</button>
+    </div>
+  </div>
+
+  <div class="sec-divider"></div>
+  <div class="sec-label">用紙サイズ（1/25,000）</div>
+  <div id="frame-section">
+    <div class="paper-row">
+      <button class="paper-btn active" data-paper="A4"  onclick="selectPaper(this)">A4<br>縦</button>
+      <button class="paper-btn"        data-paper="A4L" onclick="selectPaper(this)">A4<br>横</button>
+      <button class="paper-btn"        data-paper="A3"  onclick="selectPaper(this)">A3<br>縦</button>
+      <button class="paper-btn"        data-paper="A3L" onclick="selectPaper(this)">A3<br>横</button>
+    </div>
+  </div>
+
+  <div class="sec-divider"></div>
+  <div class="sec-label">操作</div>
+  <div id="action-section">
+    <button class="btn btn-frame"                id="btn-frame"    onclick="showPaperFrame()">📐 用紙枠を表示</button>
+    <button class="btn btn-primary btn-disabled" id="btn-download" onclick="startDownload()">📥 DEM 取得</button>
+    <button class="btn btn-success"              id="btn-use"      onclick="loadInGui()">✅ GUI で使用</button>
+  </div>
+
+  <div id="progress-bar-wrap"><div id="progress-bar"></div></div>
+  <div id="status-section"><span id="status"></span></div>
+
+  <div id="frame-info">
+    <div id="frame-info-inner"></div>
+  </div>
+
+  <div id="attr-section">
+    <div id="attr-note"></div>
+  </div>
+</div>
+
+<div id="map">
+  <div id="zoom-badge">zoom --</div>
+  <div id="frame-badge">📐 1/25,000 用紙枠</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+
+// ── 用紙定義（マージン 15mm 各辺を引いた印刷可能域） ─────────────────────────
+const SCALE  = 25000;
+const MARGIN = 15;   // mm
+
+const PAPERS = {
+  A4:  { label: 'A4縦',  wMm: 210 - MARGIN*2, hMm: 297 - MARGIN*2 },  // 180×267
+  A4L: { label: 'A4横',  wMm: 297 - MARGIN*2, hMm: 210 - MARGIN*2 },  // 267×180
+  A3:  { label: 'A3縦',  wMm: 297 - MARGIN*2, hMm: 420 - MARGIN*2 },  // 267×390
+  A3L: { label: 'A3横',  wMm: 420 - MARGIN*2, hMm: 297 - MARGIN*2 },  // 390×267
+};
+
+// ── Leaflet 初期化 ────────────────────────────────────────────────────────────
+const LAYERS = {
+  gsi_std: {
+    url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',
+    attr: '&copy; <a href="https://www.gsi.go.jp/">国土地理院</a>', maxZoom: 18,
+    note: '🗾 地理院標準地図 — zoom 15 で 10m 等高線 (1/25,000 相当)',
+  },
+  gsi_pale: {
+    url: 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',
+    attr: '&copy; <a href="https://www.gsi.go.jp/">国土地理院</a>', maxZoom: 18,
+    note: '📋 地理院淡色地図 — 水線が見やすい薄色ベース',
+  },
+  satellite: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attr: 'Tiles &copy; Esri', maxZoom: 19,
+    note: '🛰 ESRI衛星写真',
+  },
+  gsi_relief: {
+    url: 'https://cyberjapandata.gsi.go.jp/xyz/hillshademap/{z}/{x}/{y}.png',
+    attr: '&copy; <a href="https://www.gsi.go.jp/">国土地理院</a>', maxZoom: 16,
+    note: '🏔 地理院陰影起伏図 (max zoom 16)',
+  },
+};
+
+const map = L.map('map').setView([36.5, 137.5], 10);
+let currentTileLayer = null;
+
+function switchLayer(btn) {
+  const def = LAYERS[btn.dataset.key];
+  if (!def) return;
+  if (currentTileLayer) map.removeLayer(currentTileLayer);
+  currentTileLayer = L.tileLayer(def.url, { attribution: def.attr, maxZoom: def.maxZoom }).addTo(map);
+  document.querySelectorAll('.layer-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('attr-note').innerHTML = def.note;
+}
+currentTileLayer = L.tileLayer(LAYERS.gsi_std.url, {
+  attribution: LAYERS.gsi_std.attr, maxZoom: LAYERS.gsi_std.maxZoom,
+}).addTo(map);
+document.getElementById('attr-note').innerHTML = LAYERS.gsi_std.note;
+
+const zoomBadge = document.getElementById('zoom-badge');
+function updateZoomBadge() {
+  const z = map.getZoom();
+  const latR = map.getCenter().lat * Math.PI / 180;
+  const mpp  = Math.round(156543 * Math.cos(latR) / Math.pow(2, z));
+  const res  = mpp >= 1000 ? (mpp/1000).toFixed(1)+' km/px' : mpp+' m/px';
+  zoomBadge.textContent = 'zoom '+z+'  ('+res+')';
+}
+map.on('zoomend moveend', updateZoomBadge);
+updateZoomBadge();
+
+// ── 用紙サイズ ────────────────────────────────────────────────────────────────
+let selectedPaper = 'A4';
+
+function selectPaper(btn) {
+  selectedPaper = btn.dataset.paper;
+  document.querySelectorAll('.paper-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (fixedRect) snapToSize();   // 既存枠を更新
+}
+
+// ── 固定サイズ用紙枠 ──────────────────────────────────────────────────────────
+let fixedRect       = null;
+let isDragging      = false;
+let dragStartLatlng = null;
+let boundsAtStart   = null;
+let selectedBounds  = null;
+
+/** 用紙サイズ・中心緯度 → 緯度/経度スパン */
+function calcSpans(paperKey, centerLat) {
+  const p     = PAPERS[paperKey];
+  const realW = p.wMm / 1000 * SCALE;   // m
+  const realH = p.hMm / 1000 * SCALE;   // m
+  return {
+    latSpan: realH / 111320,
+    lonSpan: realW / (111320 * Math.cos(centerLat * Math.PI / 180)),
+    realW_m: realW,
+    realH_m: realH,
+  };
+}
+
+function showPaperFrame() {
+  const c = map.getCenter();
+  const { latSpan, lonSpan } = calcSpans(selectedPaper, c.lat);
+
+  if (fixedRect) map.removeLayer(fixedRect);
+  fixedRect = L.rectangle([
+    [c.lat - latSpan/2, c.lng - lonSpan/2],
+    [c.lat + latSpan/2, c.lng + lonSpan/2],
+  ], {
+    color: '#ff6b35', weight: 2.5,
+    fillColor: '#ff8050', fillOpacity: 0.05,
+    interactive: true,
+  }).addTo(map);
+
+  function setCursor() {
+    const el = fixedRect.getElement();
+    if (el) el.style.cursor = 'move';
+  }
+  setCursor();
+  fixedRect.on('add', setCursor);
+  fixedRect.on('mousedown', startDrag);
+
+  document.getElementById('frame-badge').style.display = 'block';
+  document.getElementById('btn-download').classList.remove('btn-disabled');
+
+  _commitBounds();
+  refreshFrameInfo();
+  setStatus('', '枠をドラッグして位置を合わせてください');
+}
+
+/** 中心を保ちながら現在の用紙サイズで枠を再計算 */
+function snapToSize() {
+  if (!fixedRect) return;
+  const c = fixedRect.getBounds().getCenter();
+  const { latSpan, lonSpan } = calcSpans(selectedPaper, c.lat);
+  fixedRect.setBounds([
+    [c.lat - latSpan/2, c.lng - lonSpan/2],
+    [c.lat + latSpan/2, c.lng + lonSpan/2],
+  ]);
+  _commitBounds();
+  refreshFrameInfo();
+}
+
+function _commitBounds() {
+  if (!fixedRect) return;
+  const b = fixedRect.getBounds();
+  selectedBounds = { north: b.getNorth(), south: b.getSouth(),
+                     east:  b.getEast(),  west:  b.getWest() };
+}
+
+function refreshFrameInfo() {
+  const p = PAPERS[selectedPaper];
+  const { realW_m, realH_m } = calcSpans(selectedPaper, map.getCenter().lat);
+  document.getElementById('frame-info').style.display = 'block';
+  document.getElementById('frame-info-inner').innerHTML =
+    `<span class="hi">${p.label}</span> 1/25,000<br>` +
+    `印刷域: ${p.wMm}×${p.hMm} mm<br>` +
+    `実距離: <span class="hi">${(realW_m/1000).toFixed(2)}×${(realH_m/1000).toFixed(2)} km</span><br>` +
+    `<span class="dim">枠をドラッグで移動</span>`;
+}
+
+// ── ドラッグ ──────────────────────────────────────────────────────────────────
+function startDrag(e) {
+  isDragging      = true;
+  dragStartLatlng = e.latlng;
+  boundsAtStart   = fixedRect.getBounds();
+  map.dragging.disable();
+  L.DomEvent.stopPropagation(e);
+  map.on('mousemove', onDrag);
+  map.on('mouseup',   endDrag);
+}
+
+function onDrag(e) {
+  if (!isDragging) return;
+  const dLat = e.latlng.lat - dragStartLatlng.lat;
+  const dLng = e.latlng.lng - dragStartLatlng.lng;
+  const b = boundsAtStart;
+  fixedRect.setBounds([
+    [b.getSouth() + dLat, b.getWest() + dLng],
+    [b.getNorth() + dLat, b.getEast() + dLng],
+  ]);
+  _commitBounds();
+}
+
+function endDrag() {
+  if (!isDragging) return;
+  isDragging = false;
+  map.dragging.enable();
+  map.off('mousemove', onDrag);
+  map.off('mouseup', endDrag);
+  // 移動後、新しい緯度で経度幅を正確に再計算
+  snapToSize();
+}
+
+// ── DEM 取得 ──────────────────────────────────────────────────────────────────
+let currentJobId = null, pollTimer = null, readyFile = null;
+
+function startDownload() {
+  if (!selectedBounds) { setStatus('err', '先に用紙枠を表示してください'); return; }
+  setStatus('working', 'DEM 取得中...');
+  document.getElementById('btn-download').classList.add('btn-disabled');
+  document.getElementById('btn-use').style.display = 'none';
+  document.getElementById('progress-bar-wrap').style.display = 'block';
+  setProgress(5);
+  fetch('/api/download_dem', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(selectedBounds),
+  })
+  .then(r => r.json()).then(data => {
+    if (!data.success) { setStatus('err', 'エラー: '+data.error); return; }
+    currentJobId = data.job_id;
+    pollTimer = setInterval(pollStatus, 600);
+  })
+  .catch(err => setStatus('err', '通信エラー: '+err));
+}
+
+function pollStatus() {
+  fetch('/api/job_status/'+currentJobId).then(r => r.json()).then(data => {
+    if (!data.success) return;
+    if (data.progress != null) setProgress(data.progress);
+    if (data.status === 'completed') {
+      clearInterval(pollTimer); setProgress(100);
+      setStatus('ok', '✓ 取得完了 — GUI で水線を計算してください');
+      document.getElementById('btn-use').style.display = 'block';
+      document.getElementById('btn-download').classList.remove('btn-disabled');
+      readyFile = currentJobId;
+    } else if (data.status === 'failed') {
+      clearInterval(pollTimer);
+      setStatus('err', '失敗: '+(data.error||'不明なエラー'));
+      document.getElementById('btn-download').classList.remove('btn-disabled');
+    }
+  });
+}
+
+/** 用紙枠の bounds と paper_size を GUI に送信 */
+function loadInGui() {
+  if (!readyFile) return;
+  setStatus('working', 'GUI に送信中...');
+  fetch('/api/load_in_gui/'+readyFile, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paper: selectedPaper, bounds: selectedBounds }),
+  }).then(r => r.json()).then(data => {
+    if (data.success) {
+      setStatus('ok', 'GUI にロードしました');
+      document.getElementById('btn-use').style.display = 'none';
+    } else {
+      setStatus('err', 'エラー: '+data.error);
+    }
+  });
+}
+
+function setStatus(cls, msg) {
+  const el = document.getElementById('status');
+  el.className = cls; el.textContent = msg;
+}
+function setProgress(pct) { document.getElementById('progress-bar').style.width = pct+'%'; }
+
+// ── 地名検索 ─────────────────────────────────────────────────────────────────
+let searchTimer = null;
+document.getElementById('search-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doSearch();
+  if (e.key === 'Escape') closeResults();
+});
+document.addEventListener('click', e => {
+  if (!document.getElementById('search-section').contains(e.target)) closeResults();
+});
+
+function doSearch() {
+  const q = document.getElementById('search-input').value.trim();
+  if (!q) return;
+  const res = document.getElementById('search-results');
+  res.style.display = 'block';
+  res.innerHTML = '<div id="search-msg">Searching...</div>';
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    fetch('https://nominatim.openstreetmap.org/search?format=json&limit=8&q='+encodeURIComponent(q), {
+      headers: { 'Accept-Language': 'ja,en' }
+    })
+    .then(r => r.json()).then(renderResults)
+    .catch(() => { res.innerHTML = '<div id="search-msg">Search failed</div>'; });
+  }, 200);
+}
+
+function renderResults(data) {
+  const res = document.getElementById('search-results');
+  if (!data.length) { res.innerHTML = '<div id="search-msg">No results</div>'; return; }
+  res.innerHTML = data.map((item, i) => {
+    const parts  = item.display_name.split(', ');
+    const name   = parts.slice(0,2).join(', ');
+    const detail = parts.slice(2).join(', ');
+    return '<div class="sri" onclick="flyToResult('+i+')"><div class="pname">'+escHtml(name)+'</div>'+
+      (detail ? '<div class="pdetail">'+escHtml(detail)+'</div>' : '')+'</div>';
+  }).join('');
+  res._data = data;
+}
+
+function flyToResult(i) {
+  const item = document.getElementById('search-results')._data[i];
+  if (!item) return;
+  if (item.boundingbox) {
+    const bb = item.boundingbox.map(Number);
+    map.fitBounds([[bb[0],bb[2]],[bb[1],bb[3]]], { maxZoom: 14, animate: true });
+  } else {
+    map.setView([+item.lat, +item.lon], 13, { animate: true });
+  }
+  closeResults();
+  document.getElementById('search-input').value = item.display_name.split(', ').slice(0,2).join(', ');
+  if (fixedRect) setTimeout(snapToSize, 400);
+}
+
+function closeResults() { document.getElementById('search-results').style.display = 'none'; }
+function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+</script>
+</body>
+</html>
